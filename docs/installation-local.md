@@ -84,6 +84,23 @@ helm install chat-ui charts/chat-ui-msp-app \
 
 Creates the operator, sync agent, and a `pm-kcp-kubeconfig` Secret generated from the admin kubeconfig rewritten to target `root:providers:chat-ui` via KCP's in-cluster front-proxy.
 
+Optional Traefik rate limit of the chat Ingresses: `traefik-rate-limit.enabled=true`
+creates the Middlewares `<release>-rate-limit` and `<release>-in-flight` in the
+release namespace (limits in `values.yaml`, counted per chat host), and
+`chat-ui-operator.ingressMiddlewares` attaches them to the Ingresses:
+
+```yaml
+traefik-rate-limit:
+  enabled: true
+chat-ui-operator:
+  ingressMiddlewares:
+    - chat-ui-chat-ui-rate-limit@kubernetescrd
+    - chat-ui-chat-ui-in-flight@kubernetescrd
+```
+
+The Middlewares are kept on uninstall; Traefik returns 404 for a router whose
+middleware is missing.
+
 ### 4. Install the KCP-side umbrella (KCP workspace)
 
 ```sh

@@ -19,3 +19,7 @@ dependencies:
     version: '>=0.1.0 <1.0.0'
     repository: file://../chat-ui-ui
     condition: chat-ui-ui.enabled
+  - name: traefik-rate-limit
+    version: 0.1.0
+    repository: oci://ghcr.io/apeirora/charts
+    condition: traefik-rate-limit.enabled

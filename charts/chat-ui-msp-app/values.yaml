@@ -67,3 +67,22 @@ chat-ui-sync-agent:
 
 chat-ui-ui:
   enabled: false   # opt-in; bare operator is enough for the tutorial
+
+# Traefik Middlewares <release>-<key> in the release namespace, off by default. To apply them set
+# chat-ui-operator.ingressMiddlewares, e.g. <namespace>-<release>-rate-limit@kubernetescrd.
+# Counted per chat host; a chat page load fetches many files, hence the large burst.
+traefik-rate-limit:
+  enabled: false
+  middlewares:
+    rate-limit:
+      rateLimit:
+        average: 30
+        period: 10s
+        burst: 150
+        sourceCriterion:
+          requestHost: true
+    in-flight:
+      inFlightReq:
+        amount: 20
+        sourceCriterion:
+          requestHost: true
