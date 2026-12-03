@@ -1,6 +1,6 @@
 dependencies:
 - name: api-syncagent
   repository: https://kcp-dev.github.io/helm-charts
-  version: 0.5.1
-digest: sha256:cfedc7968a64a24d05222cb2773c8828101ae344e212ad0212ca909906b8e015
-generated: "2026-04-24T14:44:25.846898+02:00"
+  version: 0.7.0
+digest: sha256:cde641c8f6bfab38663848eb1a3ad64e2533983455f67ad4f5373d1497050124
+generated: "2026-12-03T21:35:41.852335297Z"
