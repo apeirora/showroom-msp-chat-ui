@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/apeirora/showroom-msp-chat-ui/compare/v0.17.0...v0.17.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update opentelemetry-go monorepo to v1.48.0 ([#207](https://github.com/apeirora/showroom-msp-chat-ui/issues/207)) ([42a2af2](https://github.com/apeirora/showroom-msp-chat-ui/commit/42a2af24e1eafb7d5a817977f211c92880b39097))
+
 ## [0.17.0](https://github.com/apeirora/showroom-msp-chat-ui/compare/v0.16.1...v0.17.0) (2026-11-17)
 
 
