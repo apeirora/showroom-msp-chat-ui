@@ -1,19 +1,83 @@
-name: ui.privatellms.msp/chat-ui
-version: ${VERSION}
-provider:
-  name: ${GITHUB_REPOSITORY_OWNER}
-
-resources:
-  - name: oci-helm-chart-chat-ui-operator
-    type: helmChart
+# OCM v2 component constructor for the Chat UI stack.
+#
+# Every image and chart is pinned by tag and immutable digest by
+# .github/workflows/build-push.yml and signed keyless with Sigstore.
+components:
+  - name: showroom.apeirora.eu/chat-ui
     version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/charts/chat-ui-operator:${CHART_TAG}
+    provider:
+      name: apeirora
+    resources:
+      # ---------------------------------------------------------------- images
+      - name: chat-ui-controller-image
+        type: ociImage
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_CONTROLLER_IMAGE_REF}"
 
-  - name: chat-ui-image
-    type: ociImage
-    version: "${VERSION}"
-    access:
-      type: ociArtifact
-      imageReference: ghcr.io/${GITHUB_REPOSITORY_OWNER}/chat-ui-controller:${IMAGE_TAG}
+      # ----------------------------------------------------------- helm charts
+      - name: chat-ui-operator-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_OPERATOR_CHART_REF}"
+
+      - name: chat-ui-enrollment-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_ENROLLMENT_CHART_REF}"
+
+      - name: chat-ui-operator-ocm-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_OPERATOR_OCM_CHART_REF}"
+
+      - name: chat-ui-sync-agent-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_SYNC_AGENT_CHART_REF}"
+
+      - name: chat-ui-pm-integration-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_PM_INTEGRATION_CHART_REF}"
+
+      - name: chat-ui-ui-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_UI_CHART_REF}"
+
+      - name: chat-ui-msp-app-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_MSP_APP_CHART_REF}"
+
+      - name: chat-ui-pm-app-chart
+        type: helmChart
+        version: "${VERSION}"
+        relation: local
+        access:
+          type: ociArtifact
+          imageReference: "${CHAT_UI_PM_APP_CHART_REF}"
