@@ -32,6 +32,7 @@ jobs:
       chart_registry: ${{ steps.meta.outputs.chart_registry }}
       ocm_repository: ${{ steps.meta.outputs.ocm_repository }}
       image_digest: ${{ steps.dig.outputs.digest }}
+      image_sha256: ${{ steps.dig.outputs.sha256 }}
       publish_latest: ${{ steps.vars.outputs.publish_latest }}
     steps:
       - name: Check out repository
@@ -86,17 +87,20 @@ jobs:
 
       - name: Capture image digest
         id: dig
+        shell: bash
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
           IMAGE: ${{ steps.meta.outputs.image }}:${{ steps.vars.outputs.version }}
         run: |
-          set -e
-          if [ -z "$DIGEST" ]; then
-            DIGEST="unknown"
+          set -euo pipefail
+          if [[ ! "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Failed to capture sha256 image digest (got: '${DIGEST}')" >&2
+            exit 1
           fi
           FULL="${IMAGE%%:*}@${DIGEST}"
           echo "$FULL" | tee image-digest.txt
           echo "digest=$FULL" >> "$GITHUB_OUTPUT"
+          echo "sha256=$DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Upload image digest artifact
         uses: actions/upload-artifact@v7
@@ -123,6 +127,7 @@ jobs:
     env:
       VERSION: ${{ needs.publish-image.outputs.version }}
       IMAGE: ${{ needs.publish-image.outputs.image }}
+      IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_sha256 }}
       CHART_REGISTRY: ${{ needs.publish-image.outputs.chart_registry }}
       OCM_REPOSITORY: ${{ needs.publish-image.outputs.ocm_repository }}
     steps:
@@ -147,7 +152,8 @@ jobs:
           echo "::group::${chart}"
           # Set both standalone and file:// dependency defaults before packaging.
           python3 hack/set-release-image.py charts/chat-ui-operator/values.yaml "$VERSION" \
-            --repository "$IMAGE" --ocm-values charts/chat-ui-operator-ocm/values.yaml \
+            --repository "$IMAGE" --digest "$IMAGE_DIGEST" \
+            --ocm-values charts/chat-ui-operator-ocm/values.yaml \
             --ocm-repository "$OCM_REPOSITORY"
           # Pull deps recursively for any sub-chart with its own deps. `helm
           # dep update` on the umbrella alone does not descend, so file:// sub
