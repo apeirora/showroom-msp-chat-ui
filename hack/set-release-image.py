@@ -21,6 +21,7 @@ SCALAR = re.compile(
 )
 REPOSITORY = re.compile(r"ghcr\.io/[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?/chat-ui-controller")
 OCM_REPOSITORY = re.compile(r"ghcr\.io/[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?/ocm")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def validate_version(version):
@@ -34,6 +35,19 @@ def validate_version(version):
         raise ValueError("numeric prerelease identifiers must not have leading zeros")
 
 
+def validate_digest(digest):
+    if DIGEST.fullmatch(digest) is None:
+        raise ValueError("image digest must be sha256:<64 lowercase hex characters>")
+
+
+def format_image_tag(version, digest=None):
+    validate_version(version)
+    if digest is None:
+        return version
+    validate_digest(digest)
+    return f"{version}@{digest}"
+
+
 def validate_repository(repository):
     if REPOSITORY.fullmatch(repository) is None:
         raise ValueError("image repository must be ghcr.io/<lowercase GitHub owner>/chat-ui-controller")
@@ -44,8 +58,8 @@ def validate_ocm_repository(repository):
         raise ValueError("OCM repository must be ghcr.io/<lowercase GitHub owner>/ocm")
 
 
-def release_values(text, version, repository):
-    validate_version(version)
+def release_values(text, version, repository, digest=None):
+    tag = format_image_tag(version, digest)
     validate_repository(repository)
     lines = text.splitlines(keepends=True)
     roots = [i for i, line in enumerate(lines) if IMAGE_KEY.match(line)]
@@ -71,7 +85,7 @@ def release_values(text, version, repository):
         raise ValueError("repository-owned default imagePullSecrets must remain an empty list")
     for field, replacement, validate in [
         ("repository", repository, validate_repository),
-        ("tag", version, validate_version),
+        ("tag", tag, validate_version),
     ]:
         index = fields[field]
         scalar = SCALAR.fullmatch(lines[index])
@@ -116,9 +130,9 @@ def component_repository_values(text, repository):
     return "".join(lines)
 
 
-def ocm_release_values(text, version, repository, ocm_repository):
+def ocm_release_values(text, version, repository, ocm_repository, digest=None):
     """Keep installer image and component source aligned with publication, including forks."""
-    validate_version(version)
+    tag = format_image_tag(version, digest)
     validate_repository(repository)
     # Publication uses an OCI URL; the component chart contract requires a bare repository.
     ocm_repository = ocm_repository.removeprefix("oci://")
@@ -132,7 +146,7 @@ def ocm_release_values(text, version, repository, ocm_repository):
         if lines[i].strip() and not lines[i].lstrip().startswith("#") and not lines[i].startswith((" ", "\t")):
             end = i
             break
-    for field, replacement, validate in (("imageRepository", repository, validate_repository), ("imageTag", version, validate_version)):
+    for field, replacement, validate in (("imageRepository", repository, validate_repository), ("imageTag", tag, validate_version)):
         candidates = [i for i in range(start, end) if re.match(r"  (?:" + field + r"|'" + field + r"'|\"" + field + r"\")\s*:", lines[i])]
         if len(candidates) != 1:
             raise ValueError("expected exactly one OCM operator " + field)
@@ -152,6 +166,7 @@ def main():
     parser.add_argument("values", type=Path)
     parser.add_argument("version")
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--digest")
     parser.add_argument("--ocm-values", type=Path)
     parser.add_argument("--ocm-repository")
     args = parser.parse_args()
@@ -159,9 +174,9 @@ def main():
         parser.error("--ocm-values and --ocm-repository must be supplied together")
     try:
         before = args.values.read_text(encoding="utf-8")
-        after = release_values(before, args.version, args.repository)
+        after = release_values(before, args.version, args.repository, digest=args.digest)
         ocm_after = ocm_release_values(args.ocm_values.read_text(encoding="utf-8"), args.version,
-                                       args.repository, args.ocm_repository) if args.ocm_values else None
+                                       args.repository, args.ocm_repository, digest=args.digest) if args.ocm_values else None
     except (OSError, ValueError) as error:
         parser.error(str(error))
     args.values.write_text(after, encoding="utf-8")
