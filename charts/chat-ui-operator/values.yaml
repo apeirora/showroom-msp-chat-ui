@@ -24,6 +24,11 @@ env:
   PUBLIC_SCHEME: https
   INGRESS_EXTRA_ANNOTATIONS: '{}'
   TLS_SECRET_NAME: ''
+# Traefik middlewares of the chat Ingresses, e.g. <namespace>-<name>@kubernetescrd.
+# Joined into the traefik.ingress.kubernetes.io/router.middlewares annotation, which is always
+# set (also to "" when empty) because the operator never removes an annotation from an Ingress.
+# A router.middlewares key in env.INGRESS_EXTRA_ANNOTATIONS is kept only when this list is empty.
+ingressMiddlewares: []
 rbac:
   create: true
 serviceAccount:
