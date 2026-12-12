@@ -7,6 +7,6 @@ appVersion: 0.17.1
 dependencies:
   - name: api-syncagent
     alias: syncAgentOperator
-    version: 0.5.1
+    version: 0.7.0
     repository: https://kcp-dev.github.io/helm-charts
     condition: syncAgentOperator.enabled
