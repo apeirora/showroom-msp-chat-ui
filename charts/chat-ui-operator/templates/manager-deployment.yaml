@@ -1,6 +1,14 @@
 {{- if ne (toString .Values.manager.replicas) "1" }}
 {{- fail "hostname migration requires manager.replicas=1 and no other active controller" }}
 {{- end }}
+{{- $ingressAnnotations := fromJson (default "{}" .Values.env.INGRESS_EXTRA_ANNOTATIONS) }}
+{{- if hasKey $ingressAnnotations "Error" }}
+{{- fail (printf "env.INGRESS_EXTRA_ANNOTATIONS must be a JSON object: %s" $ingressAnnotations.Error) }}
+{{- end }}
+{{- $middlewaresKey := "traefik.ingress.kubernetes.io/router.middlewares" }}
+{{- if or .Values.ingressMiddlewares (not (hasKey $ingressAnnotations $middlewaresKey)) }}
+{{- $_ := set $ingressAnnotations $middlewaresKey (join "," .Values.ingressMiddlewares) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -50,7 +58,7 @@ spec:
             - name: PUBLIC_SCHEME
               value: {{ .Values.env.PUBLIC_SCHEME | quote }}
             - name: INGRESS_EXTRA_ANNOTATIONS
-              value: {{ .Values.env.INGRESS_EXTRA_ANNOTATIONS | quote }}
+              value: {{ toJson $ingressAnnotations | quote }}
             - name: TLS_SECRET_NAME
               value: {{ .Values.env.TLS_SECRET_NAME | quote }}
             - name: POD_NAMESPACE

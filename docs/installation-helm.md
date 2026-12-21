@@ -91,6 +91,7 @@ helm upgrade --install chat-ui-operator \
 | `env.PUBLIC_SCHEME` | `https` | Authenticated access requires HTTPS |
 | `env.TLS_SECRET_NAME` | `""` | TLS Secret name for Ingress |
 | `env.INGRESS_EXTRA_ANNOTATIONS` | `'{}'` | JSON map of extra Ingress annotations |
+| `ingressMiddlewares` | `[]` | Traefik middlewares of the chat Ingresses (`<namespace>-<name>@kubernetescrd`); always sets `router.middlewares`, `""` when empty |
 | `rbac.create` | `true` | Create RBAC resources |
 | `serviceAccount.create` | `true` | Create ServiceAccount |
 | `metrics.enabled` | `true` | Enable metrics endpoint |
