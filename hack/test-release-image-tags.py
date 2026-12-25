@@ -65,16 +65,16 @@ portalIntegration:
     tag: '1.25'
 """
 
-    def rewrite(self, text, version, repository=None):
+    def rewrite(self, text, version, repository=None, digest=None):
         if repository is None:
             repository = self.repository
         with tempfile.TemporaryDirectory() as tmp:
             values = Path(tmp) / "values.yaml"
             values.write_text(text)
-            proc = subprocess.run(
-                ["python3", str(SET_IMAGE), str(values), version, "--repository", repository],
-                capture_output=True, text=True, check=False,
-            )
+            cmd = ["python3", str(SET_IMAGE), str(values), version, "--repository", repository]
+            if digest is not None:
+                cmd.extend(["--digest", digest])
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
             return proc, values.read_text()
 
     def test_exact_root_image_updated_preserving_other_content(self):
@@ -88,6 +88,30 @@ portalIntegration:
                         '  repository: "' + self.repository + '"',
                     ).replace("  tag: '2.17.0'", f'  tag: "{version}"'),
                 )
+
+    def test_digest_baked_into_operator_image_tag(self):
+        digest = "sha256:" + "a1b2c3d4" * 8
+        for version in ["2.17.1", "2.17.1-rc.1"]:
+            with self.subTest(version=version):
+                proc, after = self.rewrite(self.values, version, digest=digest)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(
+                    after, self.values.replace(
+                        "  repository: " + self.repository,
+                        '  repository: "' + self.repository + '"',
+                    ).replace("  tag: '2.17.0'", f'  tag: "{version}@{digest}"'),
+                )
+
+    def test_invalid_digest_does_not_modify_values(self):
+        for digest in [
+            "", "unknown", "sha256:" + "a" * 63, "sha256:" + "a" * 65,
+            "sha256:" + "A" * 64, "md5:" + "a" * 32,
+            "sha256:" + "a" * 64 + "\nother: injected",
+        ]:
+            with self.subTest(digest=digest):
+                proc, after = self.rewrite(self.values, "2.17.1", digest=digest)
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertEqual(after, self.values)
 
     def test_fork_image_matches_release_tags_and_preserves_nested_image(self):
         for tag in ["v2.17.1", "v2.17.1-rc.1"]:
@@ -184,25 +208,28 @@ operator:
   imagePullSecretName: ghcr-credentials
 '''
 
-    def rewrite(self, text, repository="ghcr.io/apeirora/chat-ui-controller", ocm_repository=None):
+    def rewrite(self, text, repository="ghcr.io/apeirora/chat-ui-controller", ocm_repository=None, digest=None):
         spec = importlib.util.spec_from_file_location("release_images", SET_IMAGE)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         if ocm_repository is None:
             ocm_repository = "oci://" + repository.removesuffix("/chat-ui-controller") + "/ocm"
-        return module.ocm_release_values(text, "0.14.4-rc.1", repository, ocm_repository)
+        return module.ocm_release_values(text, "0.14.4-rc.1", repository, ocm_repository, digest=digest)
 
-    def rewrite_cli(self, text, ocm_repository="oci://ghcr.io/fork-team/ocm"):
+    def rewrite_cli(self, text, ocm_repository="oci://ghcr.io/fork-team/ocm", digest=None):
         with tempfile.TemporaryDirectory() as tmp:
             operator, installer = Path(tmp) / "values.yaml", Path(tmp) / "ocm.yaml"
             operator.write_text(PackagedImageVersion.values, encoding="utf-8")
             installer.write_text(text, encoding="utf-8")
             before = operator.read_bytes(), installer.read_bytes()
-            proc = subprocess.run(
-                ["python3", str(SET_IMAGE), str(operator), "0.14.4-rc.1",
-                 "--repository", "ghcr.io/fork-team/chat-ui-controller", "--ocm-values", str(installer),
-                 "--ocm-repository", ocm_repository], capture_output=True, text=True, check=False,
-            )
+            cmd = [
+                "python3", str(SET_IMAGE), str(operator), "0.14.4-rc.1",
+                "--repository", "ghcr.io/fork-team/chat-ui-controller", "--ocm-values", str(installer),
+                "--ocm-repository", ocm_repository,
+            ]
+            if digest is not None:
+                cmd.extend(["--digest", digest])
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
             return proc, before, (operator.read_bytes(), installer.read_bytes())
 
     def test_installer_selects_published_repository_and_version(self):
@@ -214,6 +241,19 @@ operator:
             self.assertIn(f'  repositoryUrl: "ghcr.io/{owner}/ocm"\n', after)
             self.assertIn("    proxyImage: ''\n", after)
             self.assertIn('  semver: "0.14.4-rc.1"\n', after)
+
+    def test_installer_bakes_digest_into_both_operator_and_ocm_values(self):
+        digest = "sha256:" + "0123456789abcdef" * 4
+        proc, _, (operator, installer) = self.rewrite_cli(self.values, digest=digest)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        expected_tag = f"0.14.4-rc.1@{digest}".encode("utf-8")
+        self.assertIn(b'  tag: "' + expected_tag + b'" # operator only\n', operator)
+        self.assertIn(b'  imageTag: "' + expected_tag + b'"\n', installer)
+
+    def test_invalid_digest_leaves_both_files_unchanged(self):
+        proc, before, after = self.rewrite_cli(self.values, digest="sha256:not-a-digest")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(after, before)
 
     def test_installer_ambiguous_fields_rejected(self):
         for text in (
@@ -336,8 +376,12 @@ class ReleaseWorkflowContract(unittest.TestCase):
         self.assertIn("prerelease: ${{ needs.publish-image.outputs.publish_latest != 'true' }}", workflow)
         self.assertIn("make_latest: ${{ needs.publish-image.outputs.publish_latest }}", workflow)
         package_job = workflow.split("  package-chart:\n", 1)[1].split("  publish-release:\n", 1)[0]
+        self.assertIn("image_sha256: ${{ steps.dig.outputs.sha256 }}", workflow)
+        self.assertIn("IMAGE_DIGEST: ${{ needs.publish-image.outputs.image_sha256 }}", package_job)
+        self.assertIn('--digest "$IMAGE_DIGEST"', package_job)
         self.assertIn("OCM_REPOSITORY: ${{ needs.publish-image.outputs.ocm_repository }}", package_job)
         self.assertIn('--ocm-repository "$OCM_REPOSITORY"', package_job)
+        self.assertLess(package_job.index('--digest "$IMAGE_DIGEST"'), package_job.index("helm dependency update"))
         self.assertLess(package_job.index("--ocm-repository"), package_job.index("helm dependency update"))
         self.assertLess(workflow.index("python3 hack/set-release-image.py"), workflow.index('for sub in charts/*/'))
         config = json.loads((root / "release-please-config.json").read_text())["packages"]["."]
